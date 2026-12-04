@@ -468,8 +468,40 @@ window.AidModule = core => {
     try { ctx = await loadCore({ records: false }); } catch (e) { view.innerHTML = loadErr(e); return; }
     const showBatches = async () => {
       const { data } = await sb.from('import_batches').select('*').order('created_at', { ascending: false }).limit(50);
-      $('#batches').innerHTML = data?.length ? `<div class="table-wrap"><table class="list"><thead><tr><th>التاريخ</th><th>الملف</th><th>البرنامج</th><th>الصفوف</th><th>جديد</th><th>محدَّث</th><th>متجاهَل</th><th>مساعدات</th></tr></thead><tbody>
-        ${data.map(x => `<tr><td>${printDate(x.created_at.slice(0, 10))}</td><td>${esc(x.file_name)}</td><td>${esc(ctx.progName[x.program_id] || '')}</td><td>${x.rows_total}</td><td>${x.rows_new}</td><td>${x.rows_updated}</td><td>${x.rows_skipped}</td><td>${x.aid_created}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">لا توجد دفعات بعد.</p>';
+      $('#batches').innerHTML = data?.length ? `<div class="table-wrap"><table class="list"><thead><tr><th>التاريخ</th><th>الملف</th><th>البرنامج</th><th>الصفوف</th><th>جديد</th><th>محدَّث</th><th>متجاهَل</th><th>مساعدات</th><th></th></tr></thead><tbody>
+        ${data.map(x => `<tr><td>${printDate(x.created_at.slice(0, 10))}</td><td>${esc(x.file_name)}</td><td>${esc(ctx.progName[x.program_id] || '')}</td><td>${x.rows_total}</td><td>${x.rows_new}</td><td>${x.rows_updated}</td><td>${x.rows_skipped}</td><td>${x.aid_created}</td>
+          <td class="act"><button class="btn link" data-setprog="${x.id}">${x.program_id ? 'تغيير البرنامج' : 'تعيين برنامج'}</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">لا توجد دفعات بعد.</p>';
+    };
+    // تعيين / تغيير البرنامج لدفعة استيراد سابقة: يُحدِّث كل مساعداتها
+    $('#batches').onclick = async e => {
+      const btn = e.target.closest('[data-setprog]'); if (!btn) return;
+      const dlg = document.createElement('dialog');
+      dlg.className = 'dlg';
+      dlg.innerHTML = `<form novalidate><h3>برنامج دفعة الاستيراد</h3>
+        <label>اختر البرنامج<select name="p"><option value="">— بدون —</option>${ctx.progs.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
+        <label>أو أنشئ برنامجاً جديداً<input name="n" placeholder="مثال: مشروع الأرامل — 20 نوفمبر 2026"></label>
+        <p class="msg err" data-m></p><div class="btns"><button type="button" class="btn ghost" data-x>إلغاء</button><button class="btn">حفظ</button></div></form>`;
+      document.body.appendChild(dlg);
+      dlg.onclose = () => dlg.remove();
+      $('[data-x]', dlg).onclick = () => dlg.close();
+      $('form', dlg).onsubmit = async ev => {
+        ev.preventDefault();
+        const f = ev.target, m = $('[data-m]', dlg);
+        let pid = f.p.value || null;
+        if (f.n.value.trim()) {
+          const { data: p, error } = await sb.from('aid_programs').insert({ name: f.n.value.trim() }).select().single();
+          if (error) return (m.textContent = error.code === '23505' ? 'الاسم موجود مسبقاً: اختره من القائمة' : error.message);
+          ctx.progs.unshift(p); ctx.progName[p.id] = p.name; pid = p.id;
+        }
+        const id = btn.dataset.setprog;
+        const { error: e1, count } = await sb.from('aid_records').update({ program_id: pid }, { count: 'exact' }).eq('import_batch_id', id);
+        if (e1) return (m.textContent = 'تعذّر التحديث: ' + e1.message);
+        await sb.from('import_batches').update({ program_id: pid }).eq('id', id);
+        dlg.close();
+        toast(`تم تحديث ${count ?? ''} مساعدة`, 'ok');
+        showBatches();
+      };
+      dlg.showModal();
     };
     showBatches();
     $('#tpl').onclick = () => {
@@ -576,6 +608,7 @@ window.AidModule = core => {
 
     async function commit(fileName, items, upd, total) {
       const prog = $('#impProg').value && $('#impProg').value !== '__new' ? $('#impProg').value : null;
+      if (!prog && items.some(x => x.aid) && !confirm('⚠ لم تختر برنامجاً / دفعة، فستُسجَّل المساعدات بدون برنامج.\nللاختيار اضغط «إلغاء» واختر من خانة «البرنامج / الدفعة».\n\nالمتابعة بدون برنامج؟')) return;
       if (!confirm(`اعتماد استيراد ${items.length} صف${prog ? ` ضمن «${ctx.progName[prog]}»` : ''}؟`)) return;
       const btn = $('#commit'), m = $('#impMsg'); btn.disabled = true; m.className = 'msg'; m.textContent = 'جارِ الاستيراد…';
       const batchId = crypto.randomUUID();
