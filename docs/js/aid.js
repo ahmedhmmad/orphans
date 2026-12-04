@@ -10,7 +10,8 @@ window.AidModule = core => {
   const today = () => new Date().toISOString().slice(0, 10);
   const isAdmin = () => getMe().role === 'admin';
   const opt = (obj, sel) => Object.entries(obj).map(([v, t]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${esc(t)}</option>`).join('');
-  const money = (n, cur) => `${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}${cur ? ' ' + esc(cur) : ''}`;
+  // ⁦…⁩ يعزل المبلغ والعملة فيظهران «150 USD» بالترتيب الصحيح داخل النص العربي
+  const money = (n, cur) => `⁦${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}${cur ? ' ' + esc(cur) : ''}⁩`;
   const daysSince = iso => Math.floor((Date.now() - new Date(iso).getTime()) / 864e5);
   const words = q => normN(q).toLowerCase().split(' ').filter(Boolean);
   const arDigits = s => String(s ?? '').replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x660);
@@ -301,6 +302,12 @@ window.AidModule = core => {
 
     view.innerHTML = `<div class="page-head"><div><h2>${esc(b.full_name)}</h2><p><span class="tag">${KINDS[b.kind]}</span> ${b.id_number ? `هوية <b dir="ltr">${esc(b.id_number)}</b>` : ''}</p></div>
       <div class="cta" style="margin:0"><a class="btn" href="#/aid-new?b=${b.id}">+ مساعدة</a>${b.orphan_id ? `<a class="btn ghost" href="#/register?id=${b.orphan_id}">ملف اليتيم</a>` : ''}${isAdmin() || b.created_by === getMe().id ? '<button class="btn ghost" id="editBen">تعديل</button>' : ''}</div></div>
+      <div class="stats sm four">
+        <div class="stat hero"><div class="lbl">إجمالي ما استلمه</div><div class="num txt">${sumText(sumBy(del))}</div><div class="hint">${del.length} مساعدة</div></div>
+        <div class="stat"><div class="lbl">آخر مساعدة</div><div class="num txt">${last ? printDate(last) : '—'}</div><div class="hint">${last ? `منذ ${daysSince(last)} يوم` : ''}</div></div>
+        <div class="stat"><div class="lbl">إجمالي العائلة</div><div class="num txt">${sumText(sumBy(delivered(famRecs)))}</div><div class="hint">${fam.length} فرد مستفيد</div></div>
+        <div class="stat"><div class="lbl">مساعدات مخطَّطة</div><div class="num txt">${sumText(sumBy(recs.filter(r => r.status === 'planned')))}</div><div class="hint">${recs.filter(r => r.status === 'planned').length} سجل</div></div>
+      </div>
       <div class="cols two">
         <div class="card person">
           ${photo ? `<img class="avatar" src="${esc(photo)}" alt="">` : ''}
@@ -316,11 +323,6 @@ window.AidModule = core => {
           </dl>
         </div>
         <div class="card">
-          <div class="stats sm">
-            <div class="stat hero"><div class="lbl">إجمالي ما استلمه</div><div class="num txt">${sumText(sumBy(del))}</div><div class="hint">${del.length} مساعدة</div></div>
-            <div class="stat"><div class="lbl">آخر مساعدة</div><div class="num txt">${last ? printDate(last) : '—'}</div><div class="hint">${last ? `منذ ${daysSince(last)} يوم` : ''}</div></div>
-            <div class="stat"><div class="lbl">إجمالي العائلة</div><div class="num txt">${sumText(sumBy(delivered(famRecs)))}</div><div class="hint">${fam.length} فرد مستفيد</div></div>
-          </div>
           <h3>حسب النوع</h3>${Object.keys(perType).length ? `<ul class="by-user">${Object.entries(perType).map(([t, l]) => `<li><span>${esc(t)} (${l.length})</span><b>${sumText(sumBy(l))}</b></li>`).join('')}</ul>` : '<p class="empty">—</p>'}
           <h3>حسب السنة</h3>${Object.keys(perYear).length ? `<ul class="by-user">${Object.entries(perYear).sort().reverse().map(([y, l]) => `<li><span>${y} (${l.length})</span><b>${sumText(sumBy(l))}</b></li>`).join('')}</ul>` : '<p class="empty">—</p>'}
         </div>
