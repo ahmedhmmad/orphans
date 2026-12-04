@@ -31,6 +31,8 @@ window.AidModule = core => {
   // مجموع حسب العملة: {USD: 300, ILS: 50}
   const sumBy = recs => recs.reduce((m, r) => { if (r.amount != null) m[r.currency || '—'] = (m[r.currency || '—'] || 0) + Number(r.amount); return m; }, {});
   const sumText = m => Object.keys(m).length ? Object.entries(m).map(([c, v]) => money(v, c)).join(' + ') : '—';
+  // في البطاقات: كل عملة في سطر مستقل
+  const sumLines = m => Object.keys(m).length ? Object.entries(m).map(([c, v]) => `<div>${money(v, c)}</div>`).join('') : '—';
   const delivered = recs => recs.filter(r => r.status === 'delivered');
 
   async function loadCore({ records = true } = {}) {
@@ -259,8 +261,8 @@ window.AidModule = core => {
       const l = shown();
       const del = delivered(l), pl = l.filter(r => r.status === 'planned');
       $('#aTot').innerHTML = `<div class="stat"><div class="lbl">عدد السجلات</div><div class="num">${l.length}</div><div class="hint">${new Set(l.map(r => r.beneficiary_id)).size} مستفيد</div></div>
-        <div class="stat"><div class="lbl">إجمالي المُسلَّم</div><div class="num txt">${sumText(sumBy(del))}</div></div>
-        <div class="stat"><div class="lbl">المخطَّط</div><div class="num txt">${sumText(sumBy(pl))}</div><div class="hint">${pl.length} سجل</div></div>`;
+        <div class="stat"><div class="lbl">إجمالي المُسلَّم</div><div class="num txt">${sumLines(sumBy(del))}</div></div>
+        <div class="stat"><div class="lbl">المخطَّط</div><div class="num txt">${sumLines(sumBy(pl))}</div><div class="hint">${pl.length} سجل</div></div>`;
       $('#arows').innerHTML = l.length ? l.slice(0, 1500).map(r => { const b = ctx.benById[r.beneficiary_id] || {}; return `<tr>
         <td>${printDate(r.aid_date)}</td><td><a href="#/aid-person?id=${b.id}"><b>${esc(b.full_name)}</b></a> <small class="muted">${KINDS[b.kind] || ''}</small></td>
         <td dir="ltr" style="text-align:end">${esc(b.id_number)}</td><td>${esc(b.guardian_name)}</td><td>${esc(ctx.typeName[r.type_id])}</td>
@@ -303,10 +305,10 @@ window.AidModule = core => {
     view.innerHTML = `<div class="page-head"><div><h2>${esc(b.full_name)}</h2><p><span class="tag">${KINDS[b.kind]}</span> ${b.id_number ? `هوية <b dir="ltr">${esc(b.id_number)}</b>` : ''}</p></div>
       <div class="cta" style="margin:0"><a class="btn" href="#/aid-new?b=${b.id}">+ مساعدة</a>${b.orphan_id ? `<a class="btn ghost" href="#/register?id=${b.orphan_id}">ملف اليتيم</a>` : ''}${isAdmin() || b.created_by === getMe().id ? '<button class="btn ghost" id="editBen">تعديل</button>' : ''}</div></div>
       <div class="stats sm four">
-        <div class="stat hero"><div class="lbl">إجمالي ما استلمه</div><div class="num txt">${sumText(sumBy(del))}</div><div class="hint">${del.length} مساعدة</div></div>
+        <div class="stat hero"><div class="lbl">إجمالي ما استلمه</div><div class="num txt">${sumLines(sumBy(del))}</div><div class="hint">${del.length} مساعدة</div></div>
         <div class="stat"><div class="lbl">آخر مساعدة</div><div class="num txt">${last ? printDate(last) : '—'}</div><div class="hint">${last ? `منذ ${daysSince(last)} يوم` : ''}</div></div>
-        <div class="stat"><div class="lbl">إجمالي العائلة</div><div class="num txt">${sumText(sumBy(delivered(famRecs)))}</div><div class="hint">${fam.length} فرد مستفيد</div></div>
-        <div class="stat"><div class="lbl">مساعدات مخطَّطة</div><div class="num txt">${sumText(sumBy(recs.filter(r => r.status === 'planned')))}</div><div class="hint">${recs.filter(r => r.status === 'planned').length} سجل</div></div>
+        <div class="stat"><div class="lbl">إجمالي العائلة</div><div class="num txt">${sumLines(sumBy(delivered(famRecs)))}</div><div class="hint">${fam.length} فرد مستفيد</div></div>
+        <div class="stat"><div class="lbl">مساعدات مخطَّطة</div><div class="num txt">${sumLines(sumBy(recs.filter(r => r.status === 'planned')))}</div><div class="hint">${recs.filter(r => r.status === 'planned').length} سجل</div></div>
       </div>
       <div class="cols two">
         <div class="card person">
@@ -731,8 +733,8 @@ window.AidModule = core => {
     const byKind = {}; ctx.bens.forEach(b => (byKind[b.kind] = (byKind[b.kind] || 0) + 1));
     el.innerHTML = `<h2 class="sec-title">المساعدات</h2>
       <div class="stats">
-        <div class="stat hero"><div class="lbl">إجمالي المُسلَّم</div><div class="num txt">${sumText(sumBy(del))}</div><div class="hint">${del.length} مساعدة لـ ${new Set(del.map(r => r.beneficiary_id)).size} مستفيد</div></div>
-        <div class="stat"><div class="lbl">هذا الشهر</div><div class="num txt">${sumText(sumBy(month))}</div><div class="hint">${month.length} مساعدة</div></div>
+        <div class="stat hero"><div class="lbl">إجمالي المُسلَّم</div><div class="num txt">${sumLines(sumBy(del))}</div><div class="hint">${del.length} مساعدة لـ ${new Set(del.map(r => r.beneficiary_id)).size} مستفيد</div></div>
+        <div class="stat"><div class="lbl">هذا الشهر</div><div class="num txt">${sumLines(sumBy(month))}</div><div class="hint">${month.length} مساعدة</div></div>
         <div class="stat"><div class="lbl">المستفيدون</div><div class="num">${ctx.bens.length}</div><div class="hint">${Object.entries(byKind).map(([k, c]) => `${KINDS[k]} ${c}`).join(' • ')}</div></div>
       </div>
       <div class="cta"><a class="btn lg" href="#/aid-new">+ صرف مساعدة</a><a class="btn ghost lg" href="#/aid">سجل المساعدات</a><a class="btn ghost lg" href="#/beneficiaries">المستفيدون</a></div>
