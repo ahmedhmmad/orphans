@@ -230,7 +230,7 @@ window.AidModule = core => {
   }
 
   /* ============================== بحث المساعدات ============================== */
-  async function aidView() {
+  async function aidView(params) {
     view.innerHTML = `<div class="page-head"><div><h2>سجل المساعدات</h2><p>كل المساعدات السابقة والمخطَّطة. ابحث برقم الهوية أو رقم هوية المعيل أو أي جزء من الاسم.</p></div>
       <div class="cta" style="margin:0"><a class="btn" href="#/aid-new">+ صرف مساعدة</a><button class="btn ghost" id="aCsv">تصدير CSV</button></div></div>
       <div class="toolbar wrap"><input id="aq" type="search" placeholder="رقم الهوية، هوية المعيل، أو الاسم (الأول، الأخير، أي جزء)…">
@@ -271,6 +271,7 @@ window.AidModule = core => {
         : '<tr><td colspan="9" class="empty">لا توجد مساعدات بهذه المرشحات.</td></tr>';
     };
     if (!(await load())) return;
+    if (params?.get('p')) $('#ap').value = params.get('p'); // قادم من «عرض» في الإعدادات
     draw();
     ['aq', 'ak', 'at', 'ap', 'as', 'af', 'ato'].forEach(id => { $('#' + id).oninput = draw; $('#' + id).onchange = draw; });
     view.onclick = e => handleRecClick(e, ctx, async () => { await load(); draw(); });
@@ -558,8 +559,11 @@ window.AidModule = core => {
       if (map.full_name < 0) return toast('اختر عمود الاسم', 'err');
       const typeByName = Object.fromEntries(ctx.types.map(t => [normN(t.name_ar), t.id]));
       const byId = new Map(ctx.bens.filter(b => b.id_number).map(b => [digitsOf(b.id_number), b]));
+      const nameKey = s => normN(s).replace(/\s+/g, '');
+      const orphByName = new Map();
+      ctx.bens.filter(b => b.kind === 'orphan').forEach(b => { const k = nameKey(b.full_name); orphByName.set(k, [...(orphByName.get(k) || []), b]); });
       const seen = new Map();
-      const get = (r, k) => (map[k] >= 0 ? r[map[k]] : '');
+      const get =(r, k) => (map[k] >= 0 ? r[map[k]] : '');
       const str = v => { const s = String(v ?? '').trim(); return s === '' ? null : s; };
       const def = { kind: $('#defKind').value, type: $('#defType').value || null, amt: $('#defAmt').value, cur: $('#defCur').value, date: $('#defDate').value };
       const items = data.map((r, i) => {
@@ -576,7 +580,12 @@ window.AidModule = core => {
         const bdRaw = get(r, 'birth_date'); const birth = toIso(bdRaw); if (bdRaw !== '' && !birth) warns.push('تاريخ ميلاد غير مفهوم');
         const ben = { full_name: name, id_number: idn, kind: kind || def.kind, gender, birth_date: birth, phone: str(get(r, 'phone')), address: str(get(r, 'address')),
           guardian_name: str(get(r, 'guardian_name')), guardian_id_number: digitsOf(get(r, 'guardian_id_number')) || null, notes: str(get(r, 'notes')) };
-        const existing = idn ? byId.get(idn) : null;
+        let existing = idn ? byId.get(idn) : null;
+        if (!idn && name && (kind || def.kind) === 'orphan') { // بلا هوية: مطابقة الأيتام بالاسم (إن كان الاسم فريداً)
+          const hit = orphByName.get(nameKey(name));
+          if (hit && hit.length === 1) { existing = hit[0]; warns.push('طُوبق بالاسم مع يتيم مسجّل'); }
+          else if (hit) warns.push(`الاسم يطابق ${hit.length} أيتام — سيُنشأ سجل جديد`);
+        }
         // المساعدة
         const tRaw = str(get(r, 'a_type'));
         const type = tRaw ? typeByName[normN(tRaw)] : def.type;
@@ -652,19 +661,18 @@ window.AidModule = core => {
     let ctx;
     try { ctx = await loadCore(); } catch (e) { view.innerHTML = loadErr(e); return; }
     const used = (k, id) => ctx.recs.filter(r => r[k] === id).length;
-    view.innerHTML = `<div class="page-head"><div><h2>إعدادات المساعدات</h2><p>أنواع المساعدات والبرامج / الدفعات / الجهات المانحة.</p></div></div>
-      <div class="cols two">
-        <div class="card"><h3>أنواع المساعدات</h3>
-          <form id="tf" class="inline-form"><input name="name_ar" placeholder="اسم النوع" required><select name="unit"><option value="cash">نقدي</option><option value="item">عيني</option></select><button class="btn">إضافة</button></form>
-          <table class="list"><thead><tr><th>النوع</th><th>الوحدة</th><th>الاستخدام</th><th></th></tr></thead><tbody>
-          ${ctx.types.map(t => `<tr><td><b>${esc(t.name_ar)}</b></td><td>${t.unit === 'cash' ? 'نقدي' : 'عيني'}</td><td>${used('type_id', t.id)}</td>
-            <td class="act"><button class="btn link" data-rn-t="${t.id}">تسمية</button><button class="btn link ${t.active ? 'red' : ''}" data-tg-t="${t.id}">${t.active ? 'إيقاف' : 'تفعيل'}</button></td></tr>`).join('')}</tbody></table></div>
-        <div class="card"><h3>البرامج / الدفعات</h3>
-          <form id="pf" class="inline-form"><input name="name" placeholder="اسم البرنامج" required><input name="donor" placeholder="الجهة المانحة"><button class="btn">إضافة</button></form>
-          <table class="list"><thead><tr><th>البرنامج</th><th>المانح</th><th>المساعدات</th><th>المُسلَّم</th><th></th></tr></thead><tbody>
-          ${ctx.progs.map(p => { const l = ctx.recs.filter(r => r.program_id === p.id); return `<tr><td><b>${esc(p.name)}</b>${p.active ? '' : ' <span class="tag off">موقوف</span>'}</td><td>${esc(p.donor)}</td><td>${l.length}</td><td>${sumText(sumBy(delivered(l)))}</td>
-            <td class="act"><a class="btn link" href="#/aid">عرض</a><button class="btn link" data-rn-p="${p.id}">تعديل</button>${l.length ? `<button class="btn link" data-bulk-p="${p.id}">💱 المبلغ والعملة</button>` : ''}<button class="btn link ${p.active ? 'red' : ''}" data-tg-p="${p.id}">${p.active ? 'إيقاف' : 'تفعيل'}</button></td></tr>`; }).join('') || '<tr><td colspan="5" class="empty">لا توجد برامج.</td></tr>'}</tbody></table></div>
-      </div>`;
+    view.innerHTML = `<div class="page-head"><div><h2>إعدادات المساعدات</h2><p>البرامج / الدفعات / الجهات المانحة، وأنواع المساعدات.</p></div></div>
+      <div class="card"><h3>البرامج / الدفعات</h3>
+        <form id="pf" class="inline-form"><input name="name" placeholder="اسم البرنامج" required><input name="donor" placeholder="الجهة المانحة"><button class="btn">إضافة</button></form>
+        <div class="table-wrap"><table class="list"><thead><tr><th>البرنامج</th><th>المانح</th><th>الفترة</th><th>المساعدات</th><th>المُسلَّم</th><th></th></tr></thead><tbody>
+        ${ctx.progs.map(p => { const l = ctx.recs.filter(r => r.program_id === p.id); return `<tr><td><b>${esc(p.name)}</b>${p.active ? '' : ' <span class="tag off">موقوف</span>'}${p.notes ? `<br><small class="muted">${esc(p.notes)}</small>` : ''}</td><td>${esc(p.donor)}</td>
+          <td>${[printDate(p.start_date), printDate(p.end_date)].filter(Boolean).join(' – ')}</td><td>${l.length}</td><td>${sumLines(sumBy(delivered(l)))}</td>
+          <td class="act"><a class="btn link" href="#/aid?p=${p.id}">عرض</a><button class="btn link" data-rn-p="${p.id}">✏️ تعديل</button>${l.length ? `<button class="btn link" data-bulk-p="${p.id}">💱 المبلغ والعملة</button>` : ''}<button class="btn link ${p.active ? 'red' : ''}" data-tg-p="${p.id}">${p.active ? 'إيقاف' : 'تفعيل'}</button></td></tr>`; }).join('') || '<tr><td colspan="6" class="empty">لا توجد برامج.</td></tr>'}</tbody></table></div></div>
+      <div class="card narrow" style="margin-top:18px"><h3>أنواع المساعدات</h3>
+        <form id="tf" class="inline-form"><input name="name_ar" placeholder="اسم النوع" required><select name="unit"><option value="cash">نقدي</option><option value="item">عيني</option></select><button class="btn">إضافة</button></form>
+        <div class="table-wrap"><table class="list"><thead><tr><th>النوع</th><th>الوحدة</th><th>الاستخدام</th><th></th></tr></thead><tbody>
+        ${ctx.types.map(t => `<tr><td><b>${esc(t.name_ar)}</b>${t.active ? '' : ' <span class="tag off">موقوف</span>'}</td><td>${t.unit === 'cash' ? 'نقدي' : 'عيني'}</td><td>${used('type_id', t.id)}</td>
+          <td class="act"><button class="btn link" data-rn-t="${t.id}">✏️ تسمية</button><button class="btn link ${t.active ? 'red' : ''}" data-tg-t="${t.id}">${t.active ? 'إيقاف' : 'تفعيل'}</button></td></tr>`).join('')}</tbody></table></div></div>`;
     const done = error => { if (error) return toast(error.code === '23505' ? 'الاسم موجود مسبقاً' : error.message, 'err'); toast('تم الحفظ', 'ok'); settingsView(); };
     $('#tf').onsubmit = async e => { e.preventDefault(); const f = e.target; const { error } = await sb.from('aid_types').insert({ name_ar: f.name_ar.value.trim(), unit: f.unit.value, default_currency: f.unit.value === 'cash' ? 'USD' : null }); done(error); };
     $('#pf').onsubmit = async e => { e.preventDefault(); const f = e.target; const { error } = await sb.from('aid_programs').insert({ name: f.name.value.trim(), donor: f.donor.value.trim() || null }); done(error); };
@@ -673,10 +681,38 @@ window.AidModule = core => {
       const d = b.dataset;
       if (d.rnT) { const t = ctx.types.find(x => x.id === d.rnT); const n = prompt('الاسم الجديد:', t.name_ar); if (n) done((await sb.from('aid_types').update({ name_ar: n.trim() }).eq('id', t.id)).error); }
       if (d.tgT) { const t = ctx.types.find(x => x.id === d.tgT); done((await sb.from('aid_types').update({ active: !t.active }).eq('id', t.id)).error); }
-      if (d.rnP) { const p = ctx.progs.find(x => x.id === d.rnP); const n = prompt('اسم البرنامج:', p.name); if (n == null) return; const dn = prompt('الجهة المانحة:', p.donor || ''); done((await sb.from('aid_programs').update({ name: n.trim() || p.name, donor: dn?.trim() || null }).eq('id', p.id)).error); }
+      if (d.rnP) programDialog(ctx.progs.find(x => x.id === d.rnP), () => settingsView());
       if (d.tgP) { const p = ctx.progs.find(x => x.id === d.tgP); done((await sb.from('aid_programs').update({ active: !p.active }).eq('id', p.id)).error); }
       if (d.bulkP) bulkAmountDialog(ctx.progs.find(x => x.id === d.bulkP), ctx.recs.filter(r => r.program_id === d.bulkP), () => settingsView());
     };
+  }
+
+  /* ============================== نافذة: تعديل برنامج (الاسم، المانح، الفترة، ملاحظات) ============================== */
+  function programDialog(p, onDone) {
+    const dlg = document.createElement('dialog');
+    dlg.className = 'dlg wide';
+    dlg.innerHTML = `<form novalidate><h3>تعديل البرنامج</h3><div class="grid2">
+      <label class="span2">اسم البرنامج *<input name="name" required value="${esc(p.name)}"></label>
+      <label class="span2">الجهة المانحة<input name="donor" value="${esc(p.donor)}"></label>
+      <label>تاريخ البدء<input name="start_date" type="date" value="${esc(p.start_date)}"></label>
+      <label>تاريخ الانتهاء<input name="end_date" type="date" value="${esc(p.end_date)}"></label>
+      <label class="span2">ملاحظات<textarea name="notes" rows="2">${esc(p.notes)}</textarea></label></div>
+      <p class="note">تغيير الاسم لا يمسّ المساعدات المرتبطة بالبرنامج؛ تبقى مرتبطة به وتظهر بالاسم الجديد.</p>
+      <p class="msg err" data-m></p><div class="btns"><button type="button" class="btn ghost" data-x>إلغاء</button><button class="btn">حفظ</button></div></form>`;
+    document.body.appendChild(dlg);
+    window.initDates(dlg);
+    const f = $('form', dlg), m = $('[data-m]', dlg);
+    dlg.onclose = () => dlg.remove();
+    $('[data-x]', dlg).onclick = () => dlg.close();
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const name = f.name.value.trim();
+      if (!name) return (m.textContent = 'الاسم إلزامي');
+      const { error } = await sb.from('aid_programs').update({ name, donor: f.donor.value.trim() || null, start_date: f.start_date.value || null, end_date: f.end_date.value || null, notes: f.notes.value.trim() || null }).eq('id', p.id);
+      if (error) return (m.textContent = error.code === '23505' ? 'يوجد برنامج آخر بهذا الاسم' : 'تعذّر الحفظ: ' + error.message);
+      dlg.close(); toast('تم حفظ البرنامج', 'ok'); onDone?.();
+    };
+    dlg.showModal();
   }
 
   /* ============================== تعديل جماعي للمبلغ والعملة داخل برنامج ============================== */

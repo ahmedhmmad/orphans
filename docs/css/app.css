@@ -369,3 +369,5 @@ tr.st-cancelled td { opacity: .55; text-decoration: line-through; }
   .person { flex-direction: column; }
 }
 @media (max-width: 560px) { .grid2, .grid3, .stats.sm { grid-template-columns: 1fr; } }
+.card.narrow { max-width: 760px; }
+.list td.act { white-space: nowrap; }
