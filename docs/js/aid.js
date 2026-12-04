@@ -446,7 +446,7 @@ window.AidModule = core => {
     ['a_quantity', 'الكمية', ['الكمية', 'quantity']],
     ['a_date', 'تاريخ المساعدة', ['تاريخ المساعدة', 'تاريخ الصرف', 'التاريخ', 'aid date', 'date']],
   ];
-  const KIND_IN = Object.fromEntries(Object.entries(KINDS).flatMap(([k, v]) => [[normN(v), k], [k, k]]).concat([[normN('ارمله'), 'widow'], [normN('عائلة'), 'family'], [normN('اسرة'), 'family']]));
+  let KIND_IN_CACHE; const KIND_IN = () => (KIND_IN_CACHE ||= Object.fromEntries(Object.entries(KINDS).flatMap(([k, v]) => [[normN(v), k], [k, k]]).concat([[normN('ارمله'), 'widow'], [normN('عائلة'), 'family'], [normN('اسرة'), 'family']])));
   const toIso = v => {
     if (v == null || v === '') return null;
     if (v instanceof Date && !isNaN(v)) return new Date(v.getTime() - v.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -533,7 +533,7 @@ window.AidModule = core => {
         if (!name) errs.push('الاسم فارغ');
         if (idn) { const c = checkId(idn); if (c) warns.push(c.msg); if (seen.has(idn)) errs.push(`الهوية مكرَّرة في الملف (صف ${seen.get(idn) + 2})`); else seen.set(idn, i); }
         const kindRaw = str(get(r, 'kind'));
-        const kind = kindRaw ? KIND_IN[normN(kindRaw)] || KIND_IN[kindRaw.toLowerCase()] : def.kind;
+        const kind = kindRaw ? KIND_IN()[normN(kindRaw)] || KIND_IN()[kindRaw.toLowerCase()] : def.kind;
         if (kindRaw && !kind) warns.push(`فئة غير معروفة «${kindRaw}» ➜ ${KINDS[def.kind]}`);
         const g = normN(str(get(r, 'gender')) || '');
         const gender = /^(ذكر|male|m)$/i.test(g) ? 'male' : /^(انثي|female|f)$/i.test(g) ? 'female' : null;
