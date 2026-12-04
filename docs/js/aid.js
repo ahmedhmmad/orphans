@@ -661,7 +661,7 @@ window.AidModule = core => {
           <form id="pf" class="inline-form"><input name="name" placeholder="اسم البرنامج" required><input name="donor" placeholder="الجهة المانحة"><button class="btn">إضافة</button></form>
           <table class="list"><thead><tr><th>البرنامج</th><th>المانح</th><th>المساعدات</th><th>المُسلَّم</th><th></th></tr></thead><tbody>
           ${ctx.progs.map(p => { const l = ctx.recs.filter(r => r.program_id === p.id); return `<tr><td><b>${esc(p.name)}</b>${p.active ? '' : ' <span class="tag off">موقوف</span>'}</td><td>${esc(p.donor)}</td><td>${l.length}</td><td>${sumText(sumBy(delivered(l)))}</td>
-            <td class="act"><a class="btn link" href="#/aid">عرض</a><button class="btn link" data-rn-p="${p.id}">تعديل</button><button class="btn link ${p.active ? 'red' : ''}" data-tg-p="${p.id}">${p.active ? 'إيقاف' : 'تفعيل'}</button></td></tr>`; }).join('') || '<tr><td colspan="5" class="empty">لا توجد برامج.</td></tr>'}</tbody></table></div>
+            <td class="act"><a class="btn link" href="#/aid">عرض</a><button class="btn link" data-rn-p="${p.id}">تعديل</button>${l.length ? `<button class="btn link" data-bulk-p="${p.id}">💱 المبلغ والعملة</button>` : ''}<button class="btn link ${p.active ? 'red' : ''}" data-tg-p="${p.id}">${p.active ? 'إيقاف' : 'تفعيل'}</button></td></tr>`; }).join('') || '<tr><td colspan="5" class="empty">لا توجد برامج.</td></tr>'}</tbody></table></div>
       </div>`;
     const done = error => { if (error) return toast(error.code === '23505' ? 'الاسم موجود مسبقاً' : error.message, 'err'); toast('تم الحفظ', 'ok'); settingsView(); };
     $('#tf').onsubmit = async e => { e.preventDefault(); const f = e.target; const { error } = await sb.from('aid_types').insert({ name_ar: f.name_ar.value.trim(), unit: f.unit.value, default_currency: f.unit.value === 'cash' ? 'USD' : null }); done(error); };
@@ -673,7 +673,47 @@ window.AidModule = core => {
       if (d.tgT) { const t = ctx.types.find(x => x.id === d.tgT); done((await sb.from('aid_types').update({ active: !t.active }).eq('id', t.id)).error); }
       if (d.rnP) { const p = ctx.progs.find(x => x.id === d.rnP); const n = prompt('اسم البرنامج:', p.name); if (n == null) return; const dn = prompt('الجهة المانحة:', p.donor || ''); done((await sb.from('aid_programs').update({ name: n.trim() || p.name, donor: dn?.trim() || null }).eq('id', p.id)).error); }
       if (d.tgP) { const p = ctx.progs.find(x => x.id === d.tgP); done((await sb.from('aid_programs').update({ active: !p.active }).eq('id', p.id)).error); }
+      if (d.bulkP) bulkAmountDialog(ctx.progs.find(x => x.id === d.bulkP), ctx.recs.filter(r => r.program_id === d.bulkP), () => settingsView());
     };
+  }
+
+  /* ============================== تعديل جماعي للمبلغ والعملة داخل برنامج ============================== */
+  // يعدّل فقط مساعدات هذا البرنامج التي لها المبلغ والعملة المختاران؛ أي برنامج آخر لا يتأثر
+  function bulkAmountDialog(prog, recs, onDone) {
+    const groups = {};
+    recs.forEach(r => { const k = `${r.amount ?? ''}|${r.currency ?? ''}`; (groups[k] ||= { amount: r.amount, currency: r.currency, ids: [] }).ids.push(r.id); });
+    const list = Object.entries(groups).sort((a, b) => b[1].ids.length - a[1].ids.length);
+    const dlg = document.createElement('dialog');
+    dlg.className = 'dlg';
+    dlg.innerHTML = `<form novalidate><h3>تعديل المبلغ والعملة — ${esc(prog.name)}</h3>
+      <label>المساعدات المراد تعديلها<select name="g">${list.map(([k, g]) => `<option value="${esc(k)}">${g.amount != null ? money(g.amount, g.currency) : 'بدون مبلغ'} — ${g.ids.length} مساعدة</option>`).join('')}</select></label>
+      <label>المبلغ الجديد (لكل مساعدة)<input name="amount" type="number" step="any" min="0" inputmode="decimal" required></label>
+      <label>العملة الجديدة<select name="currency">${CURRENCIES.map(c => `<option>${c}</option>`).join('')}</select></label>
+      <p class="note">التعديل يشمل مساعدات هذا البرنامج فقط، والقيم القديمة تبقى محفوظة في سجل التعديلات.</p>
+      <p class="msg err" data-m></p><div class="btns"><button type="button" class="btn ghost" data-x>إلغاء</button><button class="btn">تطبيق</button></div></form>`;
+    document.body.appendChild(dlg);
+    const f = $('form', dlg), m = $('[data-m]', dlg);
+    const sync = () => { const g = groups[f.g.value]; f.amount.value = g.amount ?? ''; f.currency.value = g.currency || 'USD'; };
+    f.g.onchange = sync; sync();
+    dlg.onclose = () => dlg.remove();
+    $('[data-x]', dlg).onclick = () => dlg.close();
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const g = groups[f.g.value];
+      if (f.amount.value === '') return (m.textContent = 'أدخل المبلغ الجديد');
+      const amount = Number(f.amount.value), currency = f.currency.value;
+      if (amount === Number(g.amount) && currency === g.currency) return (m.textContent = 'لا يوجد تغيير');
+      if (!confirm(`تغيير ${g.ids.length} مساعدة في «${prog.name}» من ${g.amount != null ? money(g.amount, g.currency) : 'بدون مبلغ'} إلى ${money(amount, currency)}؟`)) return;
+      $('button.btn:not(.ghost)', f).disabled = true;
+      for (let i = 0; i < g.ids.length; i += 200) {
+        const { error } = await sb.from('aid_records').update({ amount, currency }).in('id', g.ids.slice(i, i + 200)).eq('program_id', prog.id);
+        if (error) { m.textContent = `تعذّر التعديل بعد ${i} مساعدة: ${error.message}`; return; }
+      }
+      dlg.close();
+      toast(`تم تعديل ${g.ids.length} مساعدة`, 'ok');
+      onDone?.();
+    };
+    dlg.showModal();
   }
 
   /* ============================== قسم الرئيسية ============================== */
