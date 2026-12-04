@@ -10,3 +10,6 @@ private/
 # صور ومحادثات واتساب للأيتام - بيانات حساسة
 WhatsApp Chat*/
 *.zip
+
+# workflow n8n يحوي مفاتيح API حقيقية - لا ترفع أبداً
+old_n8n.js
