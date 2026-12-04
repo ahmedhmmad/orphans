@@ -321,3 +321,40 @@ input[data-date] { direction: ltr; text-align: start; }
 
 .sugg { margin-top: 4px; color: var(--ok); font-weight: 700; }
 .sugg b { font-family: monospace; font-size: 15px; }
+
+/* ===================== المساعدات ===================== */
+.nav-h { color: rgba(255, 255, 255, .55); font-size: 12px; font-weight: 800; padding: 12px 14px 2px; }
+.sec-title { margin: 0 0 14px; color: var(--ink); }
+.muted { color: var(--muted); }
+.err { color: var(--danger); }
+.stats.sm { grid-template-columns: repeat(3, 1fr); }
+.stat .num.txt { font-size: 24px; line-height: 1.35; word-break: break-word; }
+.stat.hero .num.txt { font-size: 28px; color: #fff; }
+.toolbar.wrap select { min-width: 130px; }
+.toolbar .inl { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+.toolbar .inl input { min-width: 0; width: 120px; flex: none; }
+.grid2, .grid3 { display: grid; gap: 10px 14px; }
+.grid2 { grid-template-columns: 1fr 1fr; }
+.grid3 { grid-template-columns: repeat(3, 1fr); }
+.grid2 label, .grid3 label { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: 13px; color: var(--ink); }
+.grid2 .span2 { grid-column: 1 / -1; }
+.grid3 .span3 { grid-column: 1 / -1; }
+.grid3 .chk { flex-direction: row; }
+.dlg.wide { width: min(94vw, 640px); }
+.dlg details { border: 1px dashed var(--line); border-radius: 10px; padding: 8px 12px; }
+.inline-form { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.inline-form input { flex: 1; min-width: 120px; }
+.person { display: flex; gap: 18px; align-items: flex-start; }
+.person .avatar { width: 110px; height: 130px; object-fit: cover; border-radius: 12px; flex: none; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; }
+.kv dt { color: var(--muted); font-weight: 700; }
+.kv dd { margin: 0; font-weight: 700; color: var(--text); }
+tr.cur td { background: var(--soft); }
+tr.st-planned td { background: #fffaeb; }
+tr.st-cancelled td { opacity: .55; text-decoration: line-through; }
+.chip .x { border: 0; background: none; color: var(--danger); font-weight: 900; cursor: pointer; padding: 0 2px; }
+@media (max-width: 900px) {
+  .grid3, .stats.sm { grid-template-columns: 1fr 1fr; }
+  .person { flex-direction: column; }
+}
+@media (max-width: 560px) { .grid2, .grid3, .stats.sm { grid-template-columns: 1fr; } }

@@ -185,14 +185,22 @@
   });
 
   /* ============================== التوجيه ============================== */
-  const ROUTES = { home: homeView, register: registerView, records: recordsView, users: usersView, photos: photosView, whatsapp: whatsappView, issues: issuesView };
+  // وحدة المساعدات (docs/js/aid.js) تستخدم نفس الأدوات المشتركة
+  const AID = window.AidModule({
+    sb, $, $$, esc, view, toast, getMe: () => me,
+    fetchAll: (...a) => fetchAll(...a), checkId: (...a) => checkId(...a), normN: (...a) => normN(...a),
+    printDate: d => (d ? window.isoToDMY(d) : ''),
+  });
+  const ROUTES = { home: homeView, register: registerView, records: recordsView, users: usersView, photos: photosView, whatsapp: whatsappView, issues: issuesView, ...AID.routes };
+  const ADMIN_ROUTES = ['users', 'photos', 'whatsapp', ...AID.adminRoutes];
 
   function route() {
     if (!me) return;
     const [path, qs] = (location.hash.replace(/^#\/?/, '') || 'home').split('?');
     let name = path || 'home';
-    if (!ROUTES[name] || ((name === 'users' || name === 'photos' || name === 'whatsapp') && me.role !== 'admin')) name = 'home';
-    $$('#nav a').forEach(a => a.classList.toggle('active', a.dataset.route === name));
+    if (!ROUTES[name] || (ADMIN_ROUTES.includes(name) && me.role !== 'admin')) name = 'home';
+    const navName = name === 'aid-person' || name === 'aid-new' ? 'aid' : name;
+    $$('#nav a').forEach(a => a.classList.toggle('active', a.dataset.route === navName));
     window.scrollTo(0, 0);
     ROUTES[name](new URLSearchParams(qs || ''));
   }
@@ -240,7 +248,9 @@
         ${admin ? `<div class="card"><h3>تسجيلات اليوم حسب المسجِّل</h3>
           ${Object.keys(byUser).length ? `<ul class="by-user">${Object.entries(byUser).map(([n, c]) => `<li><span>${esc(n)}</span><b>${c}</b></li>`).join('')}</ul>` : '<p class="empty">لا توجد تسجيلات اليوم.</p>'}
         </div>` : ''}
-      </div>`;
+      </div>
+      <div id="aidHome" style="margin-top:28px"></div>`;
+    AID.homeSection($('#aidHome'));
     view.onclick = e => { const b = e.target.closest('[data-print]'); if (b) printRecord(b.dataset.print); };
     $('#homeScan').onclick = openScanner;
   }
@@ -304,6 +314,7 @@
       F('family_members', 'عدد أفراد الأسرة', 'Total Number of Family Members', { type: 'number', int: 1, req: 1 }),
       F('guardian', 'اسم المعيل (رباعي)', 'Name of the Family Guardian', { req: 1 }),
       F('guardian_relation', 'صلة القرابة بالمعيل', 'Guardian Relationship', { type: 'select', options: GUARD_REL, req: 1 }),
+      F('guardian_id_number', 'رقم هوية المعيل', "Guardian's ID Number"),
       F('income_source', 'مصدر دخل الأسرة', 'Family Source of Income', { req: 1 }),
       F('monthly_income', 'متوسط دخل الأسرة الشهري (جنيه مصري)', 'Average Monthly Family Income (EGP)', { type: 'number', req: 1 }),
       F('other_support', 'هل تتلقى الأسرة مساعدات من جهات أخرى؟', 'Does the family receive support from other organizations?', { type: 'radio', options: YN, bool: 1, req: 1 }),
@@ -376,7 +387,7 @@
             ${s.fields.map(fieldHTML).join('')}
           </div></section>${s.n === 1 ? FAM_CARD : ''}`).join('')}
         <div class="savebar"><p id="regMsg" class="msg"></p><small id="draftNote"></small>
-          <div class="btns"><a class="btn ghost" href="#/records">إلغاء</a>${editId ? '<button type="button" class="btn ghost" id="printEditBtn">🖨 طباعة</button><a class="btn ghost" href="cards.html?ids=' + editId + '" target="_blank" rel="noopener">🪪 بطاقة</a>' : '<button type="button" class="btn ghost" id="draftBtn">💾 حفظ مؤقت</button>'}<button type="submit" class="btn lg" id="saveBtn">${editId ? 'حفظ التعديلات' : 'حفظ'}</button></div></div>
+          <div class="btns"><a class="btn ghost" href="#/records">إلغاء</a>${editId ? '<a class="btn ghost" href="#/aid-person?orphan=' + editId + '">🎁 المساعدات</a><button type="button" class="btn ghost" id="printEditBtn">🖨 طباعة</button><a class="btn ghost" href="cards.html?ids=' + editId + '" target="_blank" rel="noopener">🪪 بطاقة</a>' : '<button type="button" class="btn ghost" id="draftBtn">💾 حفظ مؤقت</button>'}<button type="submit" class="btn lg" id="saveBtn">${editId ? 'حفظ التعديلات' : 'حفظ'}</button></div></div>
       </form>`;
 
     const form = $('#regForm');
@@ -714,7 +725,7 @@
         <td>${r.gender === 'male' ? 'ذكر' : r.gender === 'female' ? 'أنثى' : ''}</td><td>${esc(r.age)}</td>
         <td>${esc(r.family?.mother_name)}</td><td dir="ltr" style="text-align:end">${esc(r.mobile)}</td><td>${fmtDate(r.created_at)}</td>
         ${admin ? `<td>${esc(names[r.created_by] || '')}</td>` : ''}
-        <td class="act"><button class="btn link" data-print="${r.id}">طباعة</button><a class="btn link" href="#/register?id=${r.id}">تعديل</a><a class="btn link" href="cards.html?ids=${r.id}" target="_blank" rel="noopener">بطاقة</a>${admin ? `<button class="btn link red" data-del="${r.id}">حذف</button>` : ''}</td></tr>`).join('')
+        <td class="act"><button class="btn link" data-print="${r.id}">طباعة</button><a class="btn link" href="#/register?id=${r.id}">تعديل</a><a class="btn link" href="cards.html?ids=${r.id}" target="_blank" rel="noopener">بطاقة</a><a class="btn link" href="#/aid-person?orphan=${r.id}">المساعدات</a>${admin ? `<button class="btn link red" data-del="${r.id}">حذف</button>` : ''}</td></tr>`).join('')
         : `<tr><td colspan="10" class="empty">لا توجد سجلات.</td></tr>`;
     };
     render();
@@ -761,7 +772,7 @@
     mother_death_date: 'وفاة الأم', mother_death_cause: 'سبب وفاة الأم', siblings: 'الإخوة', has_illness: 'مرض/إعاقة', illness_details: 'تفاصيل المرض',
     war_injury: 'إصابة حرب', needs_treatment: 'علاج مستمر', treatment_cost: 'تكلفة العلاج', housing_type: 'نوع السكن', housing_address: 'عنوان السكن',
     household_members: 'المقيمون في السكن', monthly_rent: 'الإيجار الشهري', orphans_count: 'عدد الأيتام', family_members: 'عدد أفراد الأسرة',
-    guardian: 'المعيل', guardian_relation: 'صلة المعيل', income_source: 'مصدر الدخل', monthly_income: 'متوسط الدخل', other_support: 'مساعدات أخرى', exp_rent: 'م. الإيجار',
+    guardian: 'المعيل', guardian_relation: 'صلة المعيل', guardian_id_number: 'هوية المعيل', income_source: 'مصدر الدخل', monthly_income: 'متوسط الدخل', other_support: 'مساعدات أخرى', exp_rent: 'م. الإيجار',
     exp_food: 'م. الطعام', exp_treatment: 'م. العلاج', exp_education: 'م. التعليم والمواصلات', exp_other: 'م. أخرى', exp_total: 'إجمالي المصروفات', created_at: 'تاريخ التسجيل',
   };
   const LABELS = { male: 'ذكر', female: 'أنثى', alive: 'على قيد الحياة', deceased: 'متوفاة', owned: 'ملك', rented: 'إيجار', temporary: 'مؤقت', shared: 'مشترك', sponsored: 'مكفول' };
