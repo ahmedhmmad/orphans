@@ -128,6 +128,14 @@
     route();
   }
 
+  const UNAVAILABLE_MSG = 'الخدمة غير متاحة حاليًا. يرجى المحاولة لاحقًا أو التواصل مع المشرف.';
+  // Network failure (e.g. paused/unreachable Supabase project) or server-side 5xx
+  function isUnavailable(err) {
+    const s = err && err.status;
+    return !!err && (err.name === 'AuthRetryableFetchError' || s === 0 || s >= 500 ||
+      /failed to fetch|networkerror|load failed/i.test(err.message || ''));
+  }
+
   $('#loginForm').addEventListener('submit', async e => {
     e.preventDefault();
     const f = e.target;
@@ -136,11 +144,13 @@
     btn.disabled = true;
     let id = f.email.value.trim();
     if (!id.includes('@')) {
-      const { data: em } = await sb.rpc('email_for_username', { u: id });
+      const { data: em, error: rpcErr } = await sb.rpc('email_for_username', { u: id });
+      if (rpcErr && isUnavailable(rpcErr)) { btn.disabled = false; return ($('#loginMsg').textContent = UNAVAILABLE_MSG); }
       id = em || '';
     }
     const { data, error } = id ? await sb.auth.signInWithPassword({ email: id, password: f.password.value }) : { error: true };
     btn.disabled = false;
+    if (error && isUnavailable(error)) return ($('#loginMsg').textContent = UNAVAILABLE_MSG);
     if (error) return ($('#loginMsg').textContent = 'اسم المستخدم أو كلمة المرور غير صحيحة');
     f.reset();
     await enter(data.user);
