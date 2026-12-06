@@ -6,4 +6,6 @@ window.APP_CONFIG = {
   SUPABASE_URL: 'https://bzaheeyodulinlzinbyb.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_6AwVkRDq6X0zkv45Hkmhlw_TDVHeb1z',
   PHOTO_BUCKET: 'orphan-photos',
+  // موقع نظام المساعدات (مشروع مستقل في مستودع aid)
+  AID_URL: 'https://ahmedhmmad.github.io/aid/',
 };

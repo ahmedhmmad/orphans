@@ -185,22 +185,17 @@
   });
 
   /* ============================== التوجيه ============================== */
-  // وحدة المساعدات (docs/js/aid.js) تستخدم نفس الأدوات المشتركة
-  const AID = window.AidModule({
-    sb, $, $$, esc, view, toast, getMe: () => me,
-    fetchAll: (...a) => fetchAll(...a), checkId: (...a) => checkId(...a), normN: (...a) => normN(...a),
-    printDate: d => (d ? window.isoToDMY(d) : ''),
-  });
-  const ROUTES = { home: homeView, register: registerView, records: recordsView, users: usersView, photos: photosView, whatsapp: whatsappView, issues: issuesView, ...AID.routes };
-  const ADMIN_ROUTES = ['users', 'photos', 'whatsapp', ...AID.adminRoutes];
+  // نظام المساعدات مشروع مستقل (مجلد Aid ورابطه في APP_CONFIG.AID_URL) على نفس قاعدة البيانات
+  const AID_URL = window.APP_CONFIG.AID_URL || '';
+  const ROUTES = { home: homeView, register: registerView, records: recordsView, users: usersView, photos: photosView, whatsapp: whatsappView, issues: issuesView };
+  const ADMIN_ROUTES = ['users', 'photos', 'whatsapp'];
 
   function route() {
     if (!me) return;
     const [path, qs] = (location.hash.replace(/^#\/?/, '') || 'home').split('?');
     let name = path || 'home';
     if (!ROUTES[name] || (ADMIN_ROUTES.includes(name) && me.role !== 'admin')) name = 'home';
-    const navName = name === 'aid-person' || name === 'aid-new' ? 'aid' : name;
-    $$('#nav a').forEach(a => a.classList.toggle('active', a.dataset.route === navName));
+    $$('#nav a').forEach(a => a.classList.toggle('active', a.dataset.route === name));
     window.scrollTo(0, 0);
     ROUTES[name](new URLSearchParams(qs || ''));
   }
@@ -248,9 +243,7 @@
         ${admin ? `<div class="card"><h3>تسجيلات اليوم حسب المسجِّل</h3>
           ${Object.keys(byUser).length ? `<ul class="by-user">${Object.entries(byUser).map(([n, c]) => `<li><span>${esc(n)}</span><b>${c}</b></li>`).join('')}</ul>` : '<p class="empty">لا توجد تسجيلات اليوم.</p>'}
         </div>` : ''}
-      </div>
-      <div id="aidHome" style="margin-top:28px"></div>`;
-    AID.homeSection($('#aidHome'));
+      </div>`;
     view.onclick = e => { const b = e.target.closest('[data-print]'); if (b) printRecord(b.dataset.print); };
     $('#homeScan').onclick = openScanner;
   }
@@ -387,7 +380,7 @@
             ${s.fields.map(fieldHTML).join('')}
           </div></section>${s.n === 1 ? FAM_CARD : ''}`).join('')}
         <div class="savebar"><p id="regMsg" class="msg"></p><small id="draftNote"></small>
-          <div class="btns"><a class="btn ghost" href="#/records">إلغاء</a>${editId ? '<a class="btn ghost" href="#/aid-person?orphan=' + editId + '">🎁 المساعدات</a><button type="button" class="btn ghost" id="printEditBtn">🖨 طباعة</button><a class="btn ghost" href="cards.html?ids=' + editId + '" target="_blank" rel="noopener">🪪 بطاقة</a>' : '<button type="button" class="btn ghost" id="draftBtn">💾 حفظ مؤقت</button>'}<button type="submit" class="btn lg" id="saveBtn">${editId ? 'حفظ التعديلات' : 'حفظ'}</button></div></div>
+          <div class="btns"><a class="btn ghost" href="#/records">إلغاء</a>${editId ? '<a class="btn ghost" href="' + AID_URL + '#/aid-person?orphan=' + editId + '" target="_blank" rel="noopener">🎁 المساعدات</a><button type="button" class="btn ghost" id="printEditBtn">🖨 طباعة</button><a class="btn ghost" href="cards.html?ids=' + editId + '" target="_blank" rel="noopener">🪪 بطاقة</a>' : '<button type="button" class="btn ghost" id="draftBtn">💾 حفظ مؤقت</button>'}<button type="submit" class="btn lg" id="saveBtn">${editId ? 'حفظ التعديلات' : 'حفظ'}</button></div></div>
       </form>`;
 
     const form = $('#regForm');
@@ -725,7 +718,7 @@
         <td>${r.gender === 'male' ? 'ذكر' : r.gender === 'female' ? 'أنثى' : ''}</td><td>${esc(r.age)}</td>
         <td>${esc(r.family?.mother_name)}</td><td dir="ltr" style="text-align:end">${esc(r.mobile)}</td><td>${fmtDate(r.created_at)}</td>
         ${admin ? `<td>${esc(names[r.created_by] || '')}</td>` : ''}
-        <td class="act"><button class="btn link" data-print="${r.id}">طباعة</button><a class="btn link" href="#/register?id=${r.id}">تعديل</a><a class="btn link" href="cards.html?ids=${r.id}" target="_blank" rel="noopener">بطاقة</a><a class="btn link" href="#/aid-person?orphan=${r.id}">المساعدات</a>${admin ? `<button class="btn link red" data-del="${r.id}">حذف</button>` : ''}</td></tr>`).join('')
+        <td class="act"><button class="btn link" data-print="${r.id}">طباعة</button><a class="btn link" href="#/register?id=${r.id}">تعديل</a><a class="btn link" href="cards.html?ids=${r.id}" target="_blank" rel="noopener">بطاقة</a><a class="btn link" href="${AID_URL}#/aid-person?orphan=${r.id}" target="_blank" rel="noopener">المساعدات</a>${admin ? `<button class="btn link red" data-del="${r.id}">حذف</button>` : ''}</td></tr>`).join('')
         : `<tr><td colspan="10" class="empty">لا توجد سجلات.</td></tr>`;
     };
     render();

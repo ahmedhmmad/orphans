@@ -38,6 +38,8 @@ npx http-server docs -p 5173
 ```
 
 ## نظام إدارة المساعدات
+**صار مشروعاً مستقلاً**: المستودع `ahmedhmmad/aid` ورابطه `https://ahmedhmmad.github.io/aid/` (رابطه في `docs/js/config.js` ← `AID_URL`).
+يستخدم نفس قاعدة البيانات والحسابات؛ ملفات SQL أدناه تبقى هنا لأنها جزء من القاعدة المشتركة.
 يتتبّع كل مساعدة (سابقة أو مخطَّطة) لكل **مستفيد**: يتيم، أرملة، أسرة، فرد…
 1. شغّل `supabase/migration_v8.sql` من SQL Editor (آمن لإعادة التشغيل). يقوم بـ:
    - إنشاء جداول `beneficiaries` و`aid_types` و`aid_programs` و`aid_records` و`aid_records_audit` (سجل التعديلات) و`import_batches`.
