@@ -78,10 +78,13 @@ window.AidModule = core => {
         <label>الفئة<select name="kind">${opt(kinds, b?.kind || 'widow')}</select></label>
         <label>الجنس<select name="gender"><option value=""></option>${opt({ male: 'ذكر', female: 'أنثى' }, b?.gender)}</select></label>
         <label>تاريخ الميلاد<input name="birth_date" type="date" value="${esc(b?.birth_date)}"></label>
+        <label>تاريخ الدخول لمصر<input name="arrival_date" type="date" value="${esc(b?.arrival_date)}"${b?.kind === 'orphan' ? ' disabled title="يُعدَّل من ملف اليتيم"' : ''}></label>
         <label>الهاتف<input name="phone" dir="ltr" inputmode="tel" value="${esc(b?.phone)}"></label>
         <label>المعيل / يعيش مع<input name="guardian_name" value="${esc(b?.guardian_name)}"></label>
         <label>رقم هوية المعيل<input name="guardian_id_number" dir="ltr" inputmode="numeric" value="${esc(b?.guardian_id_number)}"></label>
         <label class="span2">العنوان<input name="address" value="${esc(b?.address)}"></label>
+        <label class="span2">التشخيص<input name="diagnosis" value="${esc(b?.diagnosis)}"></label>
+        <label class="span2">وصف الحالة<textarea name="case_description" rows="2">${esc(b?.case_description)}</textarea></label>
         <label class="span2">ملاحظات<textarea name="notes" rows="2">${esc(b?.notes)}</textarea></label>
       </div>
       ${b ? '' : `<details><summary><b>تسجيل أول مساعدة الآن (اختياري)</b></summary><div class="grid2" style="margin-top:8px">
@@ -105,9 +108,9 @@ window.AidModule = core => {
       if (!v('full_name')) return (m.textContent = 'الاسم إلزامي');
       const idn = v('id_number');
       if (idn) { const c = checkId(idn); if (c && !confirm(`تنبيه: ${c.msg}${c.suggest ? ` (المقترح ${c.suggest})` : ''}. الحفظ رغم ذلك؟`)) return; }
-      const row = { full_name: v('full_name'), id_number: idn, kind: v('kind'), gender: v('gender'), birth_date: v('birth_date'), phone: v('phone'),
-        guardian_name: v('guardian_name'), guardian_id_number: v('guardian_id_number'), address: v('address'), notes: v('notes') };
-      if (b?.kind === 'orphan') { delete row.full_name; delete row.id_number; delete row.kind; delete row.gender; delete row.birth_date; delete row.phone; delete row.address; delete row.guardian_name; delete row.guardian_id_number; }
+      const row = { full_name: v('full_name'), id_number: idn, kind: v('kind'), gender: v('gender'), birth_date: v('birth_date'), arrival_date: v('arrival_date'), phone: v('phone'),
+        guardian_name: v('guardian_name'), guardian_id_number: v('guardian_id_number'), address: v('address'), diagnosis: v('diagnosis'), case_description: v('case_description'), notes: v('notes') };
+      if (b?.kind === 'orphan') { delete row.full_name; delete row.id_number; delete row.kind; delete row.gender; delete row.birth_date; delete row.arrival_date; delete row.phone; delete row.address; delete row.guardian_name; delete row.guardian_id_number; }
       const btn = $('[type=submit]', f); btn.disabled = true;
       try {
         let id = b?.id;
@@ -225,8 +228,8 @@ window.AidModule = core => {
     $('#bq').oninput = draw; $('#bk').onchange = draw;
     $('#addBen').onclick = () => benDialog(null, ctx, id => (location.hash = '#/aid-person?id=' + id));
     view.onclick = e => { const r = e.target.closest('tr[data-open]'); if (r && !e.target.closest('a,button')) location.hash = '#/aid-person?id=' + r.dataset.open; };
-    $('#benCsv').onclick = () => downloadCSV('beneficiaries', ['الاسم', 'رقم الهوية', 'الفئة', 'الجنس', 'تاريخ الميلاد', 'الهاتف', 'العنوان', 'المعيل', 'هوية المعيل', 'إجمالي المُسلَّم', 'عدد المساعدات', 'آخر مساعدة'],
-      shown().map(b => { const s = stats(b); return [b.full_name, b.id_number, KINDS[b.kind], b.gender === 'male' ? 'ذكر' : b.gender === 'female' ? 'أنثى' : '', printDate(b.birth_date), b.phone, b.address, b.guardian_name, b.guardian_id_number, sumText(s.sum), s.n, printDate(s.last)]; }));
+    $('#benCsv').onclick = () => downloadCSV('beneficiaries', ['الاسم', 'رقم الهوية', 'الفئة', 'الجنس', 'تاريخ الميلاد', 'تاريخ الدخول لمصر', 'الهاتف', 'العنوان', 'المعيل', 'هوية المعيل', 'التشخيص', 'وصف الحالة', 'ملاحظات', 'إجمالي المُسلَّم', 'عدد المساعدات', 'آخر مساعدة'],
+      shown().map(b => { const s = stats(b); return [b.full_name, b.id_number, KINDS[b.kind], b.gender === 'male' ? 'ذكر' : b.gender === 'female' ? 'أنثى' : '', printDate(b.birth_date), printDate(b.arrival_date), b.phone, b.address, b.guardian_name, b.guardian_id_number, b.diagnosis, b.case_description, b.notes, sumText(s.sum), s.n, printDate(s.last)]; }));
   }
 
   /* ============================== بحث المساعدات ============================== */
@@ -240,7 +243,7 @@ window.AidModule = core => {
         <select id="as"><option value="">كل الحالات</option>${opt(STATUS)}</select>
         <label class="inl">من <input id="af" type="date"></label><label class="inl">إلى <input id="ato" type="date"></label></div>
       <div id="aTot" class="stats sm"></div>
-      <div class="card" style="padding:0"><div class="table-wrap"><table class="list"><thead><tr><th>التاريخ</th><th>المستفيد</th><th>رقم الهوية</th><th>المعيل</th><th>النوع</th><th>المبلغ / الكمية</th><th>البرنامج</th><th>الحالة</th><th></th></tr></thead>
+      <div class="card" style="padding:0"><div class="table-wrap"><table class="list"><thead><tr><th>التاريخ</th><th>المستفيد</th><th>رقم الهوية</th><th>المعيل</th><th>الدخول لمصر</th><th>النوع</th><th>المبلغ / الكمية</th><th>البرنامج</th><th>الحالة</th><th></th></tr></thead>
       <tbody id="arows"><tr><td colspan="9" class="empty">جارِ التحميل…</td></tr></tbody></table></div></div>`;
     window.initDates(view);
     let ctx;
@@ -265,7 +268,7 @@ window.AidModule = core => {
         <div class="stat"><div class="lbl">المخطَّط</div><div class="num txt">${sumLines(sumBy(pl))}</div><div class="hint">${pl.length} سجل</div></div>`;
       $('#arows').innerHTML = l.length ? l.slice(0, 1500).map(r => { const b = ctx.benById[r.beneficiary_id] || {}; return `<tr>
         <td>${printDate(r.aid_date)}</td><td><a href="#/aid-person?id=${b.id}"><b>${esc(b.full_name)}</b></a> <small class="muted">${KINDS[b.kind] || ''}</small></td>
-        <td dir="ltr" style="text-align:end">${esc(b.id_number)}</td><td>${esc(b.guardian_name)}</td><td>${esc(ctx.typeName[r.type_id])}</td>
+        <td dir="ltr" style="text-align:end">${esc(b.id_number)}</td><td>${esc(b.guardian_name)}</td><td>${printDate(b.arrival_date)}</td><td>${esc(ctx.typeName[r.type_id])}</td>
         <td><b>${r.amount != null ? money(r.amount, r.currency) : ''}</b>${r.quantity != null ? ` <small>× ${esc(r.quantity)}</small>` : ''}</td>
         <td>${esc(ctx.progName[r.program_id] || '')}</td><td><span class="tag ${STATUS_TAG[r.status]}">${STATUS[r.status]}</span></td><td class="act">${recActs(r)}</td></tr>`; }).join('')
         : '<tr><td colspan="9" class="empty">لا توجد مساعدات بهذه المرشحات.</td></tr>';
@@ -275,8 +278,8 @@ window.AidModule = core => {
     draw();
     ['aq', 'ak', 'at', 'ap', 'as', 'af', 'ato'].forEach(id => { $('#' + id).oninput = draw; $('#' + id).onchange = draw; });
     view.onclick = e => handleRecClick(e, ctx, async () => { await load(); draw(); });
-    $('#aCsv').onclick = () => downloadCSV('aid-records', ['التاريخ', 'المستفيد', 'رقم الهوية', 'الفئة', 'المعيل', 'هوية المعيل', 'النوع', 'المبلغ', 'العملة', 'الكمية', 'البرنامج', 'الحالة', 'سلّمها', 'رقم الإيصال', 'ملاحظات'],
-      shown().map(r => { const b = ctx.benById[r.beneficiary_id] || {}; return [printDate(r.aid_date), b.full_name, b.id_number, KINDS[b.kind], b.guardian_name, b.guardian_id_number, ctx.typeName[r.type_id], r.amount, r.currency, r.quantity, ctx.progName[r.program_id], STATUS[r.status], r.delivered_by, r.receipt_ref, r.notes]; }));
+    $('#aCsv').onclick = () => downloadCSV('aid-records', ['التاريخ', 'المستفيد', 'رقم الهوية', 'الفئة', 'المعيل', 'هوية المعيل', 'تاريخ الدخول لمصر', 'النوع', 'المبلغ', 'العملة', 'الكمية', 'البرنامج', 'الحالة', 'سلّمها', 'رقم الإيصال', 'ملاحظات'],
+      shown().map(r => { const b = ctx.benById[r.beneficiary_id] || {}; return [printDate(r.aid_date), b.full_name, b.id_number, KINDS[b.kind], b.guardian_name, b.guardian_id_number, printDate(b.arrival_date), ctx.typeName[r.type_id], r.amount, r.currency, r.quantity, ctx.progName[r.program_id], STATUS[r.status], r.delivered_by, r.receipt_ref, r.notes]; }));
   }
 
   /* ============================== ملف المستفيد ============================== */
@@ -317,11 +320,14 @@ window.AidModule = core => {
           <dl class="kv">
             <dt>الجنس</dt><dd>${b.gender === 'male' ? 'ذكر' : b.gender === 'female' ? 'أنثى' : '—'}</dd>
             <dt>تاريخ الميلاد</dt><dd>${printDate(b.birth_date) || '—'}${orphan?.age != null ? ` (${orphan.age} سنة)` : ''}</dd>
+            <dt>تاريخ الدخول لمصر</dt><dd>${printDate(b.arrival_date) || '—'}</dd>
             <dt>الهاتف</dt><dd dir="ltr">${esc(b.phone) || '—'}</dd>
             <dt>العنوان</dt><dd>${esc(b.address || orphan?.family?.housing_address) || '—'}</dd>
             <dt>المعيل / يعيش مع</dt><dd>${esc(b.guardian_name) || '—'}${orphan?.family?.guardian_relation ? ` (${esc(orphan.family.guardian_relation)})` : ''}</dd>
             <dt>هوية المعيل</dt><dd dir="ltr">${esc(b.guardian_id_number) || '—'}</dd>
             ${orphan ? `<dt>الأب</dt><dd>${esc(orphan.family?.father_name) || '—'}</dd><dt>الأم</dt><dd>${esc(orphan.family?.mother_name) || '—'}</dd>` : ''}
+            ${b.diagnosis ? `<dt>التشخيص</dt><dd>${esc(b.diagnosis)}</dd>` : ''}
+            ${b.case_description ? `<dt>وصف الحالة</dt><dd>${esc(b.case_description)}</dd>` : ''}
             ${b.notes ? `<dt>ملاحظات</dt><dd>${esc(b.notes)}</dd>` : ''}
           </dl>
         </div>
@@ -440,10 +446,13 @@ window.AidModule = core => {
     ['kind', 'الفئة', ['الفئة', 'الفئه', 'النوع', 'kind', 'category']],
     ['gender', 'الجنس', ['الجنس', 'gender']],
     ['birth_date', 'تاريخ الميلاد', ['تاريخ الميلاد', 'الميلاد', 'birth date', 'dob']],
+    ['arrival_date', 'تاريخ الدخول لمصر', ['تاريخ الدخول لمصر', 'تاريخ الدخول', 'الدخول لمصر', 'تاريخ الوصول', 'تاريخ الوصول لمصر', 'الوصول', 'arrival', 'arrival date']],
     ['phone', 'الهاتف', ['الهاتف', 'رقم الهاتف', 'الجوال', 'phone', 'mobile']],
     ['address', 'العنوان', ['العنوان', 'السكن', 'address']],
     ['guardian_name', 'المعيل', ['المعيل', 'اسم المعيل', 'يعيش مع', 'guardian']],
     ['guardian_id_number', 'رقم هوية المعيل', ['رقم هوية المعيل', 'هوية المعيل', 'guardian id']],
+    ['diagnosis', 'التشخيص', ['التشخيص', 'نوع المرض', 'المرض', 'diagnosis']],
+    ['case_description', 'وصف الحالة', ['وصف الحالة', 'الحالة', 'الحالة الصحية', 'case']],
     ['notes', 'ملاحظات', ['ملاحظات', 'notes']],
     ['a_type', 'نوع المساعدة', ['نوع المساعدة', 'المساعدة', 'aid type']],
     ['a_amount', 'المبلغ', ['المبلغ', 'القيمة', 'amount']],
@@ -508,7 +517,7 @@ window.AidModule = core => {
     };
     showBatches();
     $('#tpl').onclick = () => {
-      const ws = window.XLSX.utils.aoa_to_sheet([COLS.map(c => c[1]), ['محمد أحمد علي حسن', '123456782', 'أرملة', 'أنثى', '01/02/1985', '0599000000', 'غزة', '', '', '', 'نقدية', 150, 'USD', '', '07/11/2026']]);
+      const ws = window.XLSX.utils.aoa_to_sheet([COLS.map(c => c[1]), ['محمد أحمد علي حسن', '123456782', 'أرملة', 'أنثى', '01/02/1985', '15/03/2024', '0599000000', 'غزة', '', '', '', '', '', 'نقدية', 150, 'USD', '', '07/11/2026']]);
       ws['!cols'] = COLS.map(() => ({ wch: 18 }));
       const wb = window.XLSX.utils.book_new(); window.XLSX.utils.book_append_sheet(wb, ws, 'المستفيدون');
       window.XLSX.writeFile(wb, 'beneficiaries-template.xlsx');
@@ -578,8 +587,18 @@ window.AidModule = core => {
         const g = normN(str(get(r, 'gender')) || '');
         const gender = /^(ذكر|male|m)$/i.test(g) ? 'male' : /^(انثي|female|f)$/i.test(g) ? 'female' : null;
         const bdRaw = get(r, 'birth_date'); const birth = toIso(bdRaw); if (bdRaw !== '' && !birth) warns.push('تاريخ ميلاد غير مفهوم');
-        const ben = { full_name: name, id_number: idn, kind: kind || def.kind, gender, birth_date: birth, phone: str(get(r, 'phone')), address: str(get(r, 'address')),
-          guardian_name: str(get(r, 'guardian_name')), guardian_id_number: digitsOf(get(r, 'guardian_id_number')) || null, notes: str(get(r, 'notes')) };
+        const arRaw = get(r, 'arrival_date'); const arrival = toIso(arRaw); if (arRaw !== '' && !arrival) warns.push('تاريخ دخول مصر غير مفهوم');
+        const ben = { full_name: name, id_number: idn, kind: kind || def.kind, gender, birth_date: birth, arrival_date: arrival, phone: str(get(r, 'phone')), address: str(get(r, 'address')),
+          guardian_name: str(get(r, 'guardian_name')), guardian_id_number: digitsOf(get(r, 'guardian_id_number')) || null,
+          diagnosis: str(get(r, 'diagnosis')), case_description: str(get(r, 'case_description')), notes: str(get(r, 'notes')) };
+        // ملاحظات مركّبة («… | تاريخ دخول مصر: … | التشخيص: … | الحالة: …») تُفصل إلى حقولها
+        if (ben.notes) {
+          const part = re => (ben.notes.match(re) || [])[1]?.trim() || null;
+          ben.arrival_date ||= toIso(part(/تاريخ دخول مصر:\s*([\d٠-٩/.\-]+)/));
+          ben.diagnosis ||= part(/التشخيص:\s*([^|]+)/);
+          ben.case_description ||= part(/الحالة:\s*([^|]+)/);
+          ben.notes = ben.notes.replace(/\s*\|?\s*(تاريخ دخول مصر|التشخيص|الحالة):\s*[^|]*/g, '').replace(/^[\s|]+|[\s|]+$/g, '') || null;
+        }
         let existing = idn ? byId.get(idn) : null;
         if (!idn && name && (kind || def.kind) === 'orphan') { // بلا هوية: مطابقة الأيتام بالاسم (إن كان الاسم فريداً)
           const hit = orphByName.get(nameKey(name));
