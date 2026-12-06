@@ -14,6 +14,8 @@ window.AidModule = core => {
   const money = (n, cur) => `⁦${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}${cur ? ' ' + esc(cur) : ''}⁩`;
   const daysSince = iso => Math.floor((Date.now() - new Date(iso).getTime()) / 864e5);
   const words = q => normN(q).toLowerCase().split(' ').filter(Boolean);
+  // عدد أجزاء الاسم؛ «عبد الكريم» و«أبو غليون» جزء واحد، أما «عبد» وحدها (مثل «ازدهار عبد موسى») فاسم مستقل
+  const nameParts = s => String(s || '').trim().replace(/(^|\s)عبد\s+(?=ال)/g, '$1عبد_').replace(/(^|\s)(ابو|أبو)\s+/g, '$1$2_').split(/\s+/).filter(Boolean).length;
   const arDigits = s => String(s ?? '').replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x660);
   const digitsOf = s => arDigits(s).replace(/\D/g, '');
 
@@ -106,6 +108,7 @@ window.AidModule = core => {
       m.textContent = '';
       const v = n => { const x = f.elements[n]?.value?.trim?.() ?? f.elements[n]?.value; return x === '' || x == null ? null : x; };
       if (!v('full_name')) return (m.textContent = 'الاسم إلزامي');
+      if (!b && nameParts(v('full_name')) < 4 && !confirm('الاسم ليس رباعياً. الحفظ رغم ذلك؟')) return;
       const idn = v('id_number');
       if (idn) { const c = checkId(idn); if (c && !confirm(`تنبيه: ${c.msg}${c.suggest ? ` (المقترح ${c.suggest})` : ''}. الحفظ رغم ذلك؟`)) return; }
       const row = { full_name: v('full_name'), id_number: idn, kind: v('kind'), gender: v('gender'), birth_date: v('birth_date'), arrival_date: v('arrival_date'), phone: v('phone'),
@@ -243,8 +246,8 @@ window.AidModule = core => {
         <select id="as"><option value="">كل الحالات</option>${opt(STATUS)}</select>
         <label class="inl">من <input id="af" type="date"></label><label class="inl">إلى <input id="ato" type="date"></label></div>
       <div id="aTot" class="stats sm"></div>
-      <div class="card" style="padding:0"><div class="table-wrap"><table class="list"><thead><tr><th>التاريخ</th><th>المستفيد</th><th>رقم الهوية</th><th>المعيل</th><th>الدخول لمصر</th><th>النوع</th><th>المبلغ / الكمية</th><th>البرنامج</th><th>الحالة</th><th></th></tr></thead>
-      <tbody id="arows"><tr><td colspan="9" class="empty">جارِ التحميل…</td></tr></tbody></table></div></div>`;
+      <div class="card" style="padding:0"><div class="table-wrap"><table class="list"><thead><tr><th>التاريخ</th><th>المستفيد</th><th>رقم الهوية</th><th>الجوال</th><th>العنوان</th><th>المعيل</th><th>الدخول لمصر</th><th>النوع</th><th>المبلغ / الكمية</th><th>البرنامج</th><th>الحالة</th><th></th></tr></thead>
+      <tbody id="arows"><tr><td colspan="11" class="empty">جارِ التحميل…</td></tr></tbody></table></div></div>`;
     window.initDates(view);
     let ctx;
     const load = async () => {
@@ -268,18 +271,18 @@ window.AidModule = core => {
         <div class="stat"><div class="lbl">المخطَّط</div><div class="num txt">${sumLines(sumBy(pl))}</div><div class="hint">${pl.length} سجل</div></div>`;
       $('#arows').innerHTML = l.length ? l.slice(0, 1500).map(r => { const b = ctx.benById[r.beneficiary_id] || {}; return `<tr>
         <td>${printDate(r.aid_date)}</td><td><a href="#/aid-person?id=${b.id}"><b>${esc(b.full_name)}</b></a> <small class="muted">${KINDS[b.kind] || ''}</small></td>
-        <td dir="ltr" style="text-align:end">${esc(b.id_number)}</td><td>${esc(b.guardian_name)}</td><td>${printDate(b.arrival_date)}</td><td>${esc(ctx.typeName[r.type_id])}</td>
+        <td dir="ltr" style="text-align:end">${esc(b.id_number)}</td><td dir="ltr" style="text-align:end">${esc(b.phone)}</td><td><small>${esc(b.address)}</small></td><td>${esc(b.guardian_name)}</td><td>${printDate(b.arrival_date)}</td><td>${esc(ctx.typeName[r.type_id])}</td>
         <td><b>${r.amount != null ? money(r.amount, r.currency) : ''}</b>${r.quantity != null ? ` <small>× ${esc(r.quantity)}</small>` : ''}</td>
         <td>${esc(ctx.progName[r.program_id] || '')}</td><td><span class="tag ${STATUS_TAG[r.status]}">${STATUS[r.status]}</span></td><td class="act">${recActs(r)}</td></tr>`; }).join('')
-        : '<tr><td colspan="9" class="empty">لا توجد مساعدات بهذه المرشحات.</td></tr>';
+        : '<tr><td colspan="11" class="empty">لا توجد مساعدات بهذه المرشحات.</td></tr>';
     };
     if (!(await load())) return;
     if (params?.get('p')) $('#ap').value = params.get('p'); // قادم من «عرض» في الإعدادات
     draw();
     ['aq', 'ak', 'at', 'ap', 'as', 'af', 'ato'].forEach(id => { $('#' + id).oninput = draw; $('#' + id).onchange = draw; });
     view.onclick = e => handleRecClick(e, ctx, async () => { await load(); draw(); });
-    $('#aCsv').onclick = () => downloadCSV('aid-records', ['التاريخ', 'المستفيد', 'رقم الهوية', 'الفئة', 'المعيل', 'هوية المعيل', 'تاريخ الدخول لمصر', 'النوع', 'المبلغ', 'العملة', 'الكمية', 'البرنامج', 'الحالة', 'سلّمها', 'رقم الإيصال', 'ملاحظات'],
-      shown().map(r => { const b = ctx.benById[r.beneficiary_id] || {}; return [printDate(r.aid_date), b.full_name, b.id_number, KINDS[b.kind], b.guardian_name, b.guardian_id_number, printDate(b.arrival_date), ctx.typeName[r.type_id], r.amount, r.currency, r.quantity, ctx.progName[r.program_id], STATUS[r.status], r.delivered_by, r.receipt_ref, r.notes]; }));
+    $('#aCsv').onclick = () => downloadCSV('aid-records', ['التاريخ', 'المستفيد', 'رقم الهوية', 'الجوال', 'العنوان', 'الفئة', 'المعيل', 'هوية المعيل', 'تاريخ الدخول لمصر', 'النوع', 'المبلغ', 'العملة', 'الكمية', 'البرنامج', 'الحالة', 'سلّمها', 'رقم الإيصال', 'ملاحظات'],
+      shown().map(r => { const b = ctx.benById[r.beneficiary_id] || {}; return [printDate(r.aid_date), b.full_name, b.id_number, b.phone, b.address, KINDS[b.kind], b.guardian_name, b.guardian_id_number, printDate(b.arrival_date), ctx.typeName[r.type_id], r.amount, r.currency, r.quantity, ctx.progName[r.program_id], STATUS[r.status], r.delivered_by, r.receipt_ref, r.notes]; }));
   }
 
   /* ============================== ملف المستفيد ============================== */
@@ -580,6 +583,7 @@ window.AidModule = core => {
         const name = str(get(r, 'full_name'));
         let idn = str(get(r, 'id_number')); if (idn) idn = digitsOf(idn) || idn;
         if (!name) errs.push('الاسم فارغ');
+        else if (nameParts(name) < 4) warns.push('الاسم ليس رباعياً');
         if (idn) { const c = checkId(idn); if (c) warns.push(c.msg); if (seen.has(idn)) errs.push(`الهوية مكرَّرة في الملف (صف ${seen.get(idn) + 2})`); else seen.set(idn, i); }
         const kindRaw = str(get(r, 'kind'));
         const kind = kindRaw ? KIND_IN()[normN(kindRaw)] || KIND_IN()[kindRaw.toLowerCase()] : def.kind;
